@@ -2,7 +2,6 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PostList from '../components/PostList.astro';
-import { SITE_DESCRIPTION } from '../consts';
 
 const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
 	(a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
@@ -24,23 +23,35 @@ const seriesCards = Object.entries(seriesBlurbs).map(([name, blurb]) => {
 ---
 
 <BaseLayout>
-	<p class="intro">{SITE_DESCRIPTION}</p>
+	<header class="home-intro">
+        <p class="eyebrow">A notebook for the curious</p>
+        <h1>Understand it.<br />Then build it.</h1>
+        <p>Notes on the software, circuits, and mechanisms behind everyday things. From first principles to a working prototype.</p>
+    </header>
+    <a class="featured-build" href="/blog/pick-and-place-gantry/">
+        <img src="/images/gantry/gantry.jpg" alt="The finished pick-and-place gantry" width="96" height="112" />
+        <div>
+            <p class="meta">From the workbench</p>
+            <h2>A dead 3D printer. A working pick-and-place machine.</h2>
+            <span class="feature-link">Explore the build ↗</span>
+        </div>
+    </a>
 
 	<section class="start-here">
-		<p class="meta">Start here</p>
+		<div class="section-heading"><h2>Start with the fundamentals</h2></div>
 		<div class="series-cards">
 			{
-				seriesCards.map(({ name, blurb, count, first }) => (
+				seriesCards.filter(({ first }) => first).map(({ name, blurb, count, first }) => (
 					<a class="series-card" href={`/blog/${first.id}/`}>
 						<span class="series-card-title">{name}</span>
 						<span class="series-card-blurb">{blurb}</span>
-						<span class="meta">{count} parts · begin with part 1 →</span>
+						<span class="meta">{count} parts · start reading →</span>
 					</a>
 				))
 			}
 		</div>
 	</section>
 
-	<p class="meta section-label">All writing</p>
+	<div class="section-heading section-label"><h2>All writing</h2><span class="meta">{posts.length} notes</span></div>
 	<PostList posts={posts} />
 </BaseLayout>
