@@ -2,56 +2,253 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PostList from '../components/PostList.astro';
+import Arrow from '../components/Arrow.astro';
+import { SITE_DESCRIPTION } from '../consts';
 
 const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
 	(a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
 );
-
-const seriesBlurbs: Record<string, string> = {
-	'Maker Basics':
-		'Electronics from first principles — electricity, communication, microcontrollers, sensing, motion, and making things.',
-	'Under the Hood':
-		'How cars actually work — the control loops, the machinery, and why electric drivetrains delete half of it.',
-};
-
-const seriesCards = Object.entries(seriesBlurbs).map(([name, blurb]) => {
+const featured = posts.find((post) => post.id === 'pick-and-place-gantry');
+const series = [
+	{ name: 'Maker Basics', image: 'board', blurb: 'From circuits and sensors to a working machine.' },
+	{ name: 'Under the Hood', image: 'gears', blurb: 'How cars work, from feedback loops to electric motors.' },
+].map((item) => {
 	const parts = posts
-		.filter((post) => post.data.series?.name === name)
-		.sort((a, b) => (a.data.series?.part ?? 0) - (b.data.series?.part ?? 0));
-	return { name, blurb, count: parts.length, first: parts[0] };
+		.filter((post) => post.data.series?.name === item.name)
+		.sort((a, b) => a.data.series!.part - b.data.series!.part);
+	return { ...item, count: parts.length, first: parts[0] };
 });
 ---
 
 <BaseLayout>
 	<header class="home-intro">
-        <p class="eyebrow">A notebook for the curious</p>
-        <h1>Understand it.<br />Then build it.</h1>
-        <p>Notes on the software, circuits, and mechanisms behind everyday things. From first principles to a working prototype.</p>
-    </header>
-    <a class="featured-build" href="/blog/pick-and-place-gantry/">
-        <img src="/images/gantry/gantry.jpg" alt="The finished pick-and-place gantry" width="96" height="112" />
-        <div>
-            <p class="meta">From the workbench</p>
-            <h2>A dead 3D printer. A working pick-and-place machine.</h2>
-            <span class="feature-link">Explore the build ↗</span>
-        </div>
-    </a>
-
-	<section class="start-here">
-		<div class="section-heading"><h2>Start with the fundamentals</h2></div>
-		<div class="series-cards">
-			{
-				seriesCards.filter(({ first }) => first).map(({ name, blurb, count, first }) => (
-					<a class="series-card" href={`/blog/${first.id}/`}>
-						<span class="series-card-title">{name}</span>
-						<span class="series-card-blurb">{blurb}</span>
-						<span class="meta">{count} parts · start reading →</span>
-					</a>
-				))
-			}
+		<div>
+			<h1>Understand it.<br />Then build it<span>.</span></h1>
+			<p>{SITE_DESCRIPTION}</p>
 		</div>
-	</section>
+		{featured && (
+			<a class="feature" href={`/blog/${featured.id}/`}>
+				<img class="drawing" src="/images/illustrations/gantry.webp" alt="" width="1370" height="1024" fetchpriority="high" />
+				<span class="caption"><span>Fig. 01</span> <span aria-hidden="true">/</span> Pick-and-place gantry <Arrow /></span>
+			</a>
+		)}
+	</header>
 
-	<div class="section-heading section-label"><h2>All writing</h2><span class="meta">{posts.length} notes</span></div>
+	{series.some((item) => item.count) && (
+		<section class="series" aria-labelledby="series">
+			<h2 id="series">Series</h2>
+			<div class="series-links">
+				{series.map(({ name, blurb, image, count, first }) => first && (
+					<a href={`/blog/${first.id}/`}>
+						<img class="drawing" src={`/images/illustrations/${image}.webp`} alt="" width="640" height="539" />
+						<div>
+							<h3>{name}</h3>
+							<p>{blurb}</p>
+							<span>{count} {count === 1 ? 'part' : 'parts'} <Arrow direction="right" /></span>
+						</div>
+					</a>
+				))}
+			</div>
+		</section>
+	)}
+
 	<PostList posts={posts} />
 </BaseLayout>
+
+<style>
+	.home-intro {
+		display: grid;
+		grid-template-columns: 46% 53%;
+		align-items: center;
+		justify-content: space-between;
+		padding-block: clamp(2rem, 3.3vw, 3rem) 1.1rem;
+		border-bottom: 1px solid var(--rule);
+	}
+
+	.home-intro:has(> :only-child) {
+		display: block;
+		padding-bottom: 3rem;
+	}
+
+	h1 {
+		font-size: clamp(2rem, 6.2vw, 5.1rem);
+		font-weight: 780;
+		letter-spacing: -0.057em;
+		line-height: 1.03;
+	}
+
+	h1 span {
+		color: var(--signal);
+	}
+
+	p {
+		color: var(--ink-secondary);
+		text-wrap: pretty;
+	}
+
+	.home-intro p {
+		max-width: 31rem;
+		margin-top: clamp(1rem, 1.7vw, 1.5rem);
+		font-size: clamp(1rem, 1.55vw, 1.375rem);
+		letter-spacing: -0.022em;
+		line-height: 1.52;
+	}
+
+	.drawing {
+		width: 100%;
+		filter: contrast(1.035);
+		mix-blend-mode: multiply;
+	}
+
+	:global([data-theme='dark']) .drawing {
+		filter: contrast(1.035) invert(1) hue-rotate(180deg);
+		mix-blend-mode: screen;
+	}
+
+	.feature {
+		display: grid;
+		justify-items: center;
+	}
+
+	.caption {
+		margin-top: 0.5rem;
+		display: flex;
+		align-items: center;
+		gap: 0.8em;
+		color: var(--ink);
+	}
+
+	.caption span:first-child {
+		color: var(--accent);
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+	}
+
+	.caption span + span {
+		color: var(--ink-faint);
+	}
+
+	.feature:hover .caption, .series-links a:hover h3 {
+		color: var(--accent);
+	}
+
+	.series {
+		padding-top: 1.6rem;
+	}
+
+	.series-links {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.25rem;
+		margin-top: 1rem;
+	}
+
+	.series-links a {
+		display: grid;
+		grid-template-columns: 48% 1fr;
+		align-items: center;
+		column-gap: 4%;
+		padding: 0.85rem 1.25rem;
+		border: 1px solid var(--rule);
+		border-radius: 0.425rem;
+	}
+
+	.series-links a:hover {
+		border-color: var(--signal);
+	}
+
+	.series-links img {
+		max-height: 11.5rem;
+		object-fit: contain;
+	}
+
+	h3 {
+		font-size: clamp(1.25rem, 1.85vw, 1.6rem);
+	}
+
+	.series-links p {
+		margin: 0.5rem 0 1rem;
+		line-height: 1.46;
+		font-size: clamp(0.9375rem, 1.2vw, 1rem);
+	}
+
+	.series-links span {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		font-weight: 550;
+		color: var(--accent);
+	}
+
+	@media (min-width: 65rem) {
+		.home-intro > div {
+			padding-bottom: 2rem;
+		}
+	}
+
+	@media (max-width: 65rem) {
+		.series-links a {
+			grid-template-columns: 39% 1fr;
+			padding: 1.125rem 1rem;
+			column-gap: 6%;
+		}
+
+		.series-links p {
+			margin-block: 0.4rem 0.75rem;
+		}
+	}
+
+	@media (max-width: 54rem) {
+		.series-links {
+			grid-template-columns: 1fr;
+			gap: 0.875rem;
+		}
+
+		.series-links a {
+			grid-template-columns: 32% 1fr;
+			column-gap: 5%;
+		}
+
+		.series-links img {
+			max-height: 8.5rem;
+		}
+
+		.caption {
+			font-size: 0.75rem;
+		}
+	}
+
+	@media (max-width: 45rem) {
+		.home-intro {
+			grid-template-columns: 1fr;
+			padding-block: 2.5rem 1.25rem;
+			gap: 1.65rem;
+		}
+
+		h1 {
+			font-size: min(12.9vw, 4.5rem);
+		}
+
+		.feature {
+			width: min(90%, 24rem);
+			margin-inline: auto;
+		}
+
+		.caption {
+			font-size: clamp(0.6875rem, 3vw, 0.8rem);
+		}
+
+		.series-links a {
+			padding: 1rem 0.875rem;
+			grid-template-columns: 34% 1fr;
+		}
+
+		.series-links p, .series-links span {
+			font-size: 0.875rem;
+		}
+
+		.series-links h3 {
+			font-size: clamp(1rem, 5vw, 1.3rem);
+		}
+	}
+</style>

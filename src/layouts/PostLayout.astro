@@ -2,6 +2,9 @@
 import type { MarkdownHeading } from 'astro';
 import { getCollection, type CollectionEntry } from 'astro:content';
 import BaseLayout from './BaseLayout.astro';
+import Arrow from '../components/Arrow.astro';
+import FigureViewer from '../components/FigureViewer.astro';
+import '../styles/article.css';
 
 interface Props {
 	post: CollectionEntry<'blog'>;
@@ -43,11 +46,12 @@ const showToc = tocHeadings.length >= 4;
 	<div class="post-grid">
 		<article>
 			<header class="post-header">
-				<a class="back-link" href="/">← All writing</a>
+				<a class="back-link" href="/#writing"><Arrow direction="left" /> All writing</a>
 				<h1>{title}</h1>
 				<p class="lede">{description}</p>
-				<p class="meta" style="padding-bottom: 1.25rem;">
-					{formattedDate} · {readingTime} min read
+				<p class="meta">
+					<time datetime={pubDate.toISOString().slice(0, 10)}>{formattedDate}</time>
+					<span aria-hidden="true">/</span> {readingTime} min read
 				</p>
 			</header>
 
@@ -97,7 +101,7 @@ const showToc = tocHeadings.length >= 4;
 				{
 					older ? (
 						<a class="post-nav-link" rel="prev" href={`/blog/${older.id}/`}>
-							<span class="meta">← Older</span>
+							<span class="meta"><Arrow direction="left" /> Older</span>
 							<span class="post-nav-title">{older.data.title}</span>
 						</a>
 					) : (
@@ -111,7 +115,7 @@ const showToc = tocHeadings.length >= 4;
 							rel="next"
 							href={`/blog/${newer.id}/`}
 						>
-							<span class="meta">Newer →</span>
+							<span class="meta">Newer <Arrow direction="right" /></span>
 							<span class="post-nav-title">{newer.data.title}</span>
 						</a>
 					) : (
@@ -139,7 +143,17 @@ const showToc = tocHeadings.length >= 4;
 		}
 	</div>
 
+	<FigureViewer />
+
 	<script>
+		// Let wide tables scroll without squeezing narrow columns into single letters.
+		for (const table of document.querySelectorAll('.prose table')) {
+			const scroll = document.createElement('div');
+			scroll.className = 'table-scroll';
+			table.replaceWith(scroll);
+			scroll.append(table);
+		}
+
 		// Add a language label and copy button to every code block
 		for (const pre of document.querySelectorAll<HTMLPreElement>('pre.astro-code')) {
 			const wrapper = document.createElement('div');
@@ -161,7 +175,8 @@ const showToc = tocHeadings.length >= 4;
 			const button = document.createElement('button');
 			button.className = 'code-copy';
 			button.type = 'button';
-			button.textContent = 'copy';
+			button.textContent = 'Copy';
+			button.setAttribute('aria-live', 'polite');
 			button.addEventListener('click', async () => {
 				const text = pre.innerText;
 				try {
@@ -177,12 +192,12 @@ const showToc = tocHeadings.length >= 4;
 					document.execCommand('copy');
 					scratch.remove();
 				}
-				button.textContent = 'copied';
-				setTimeout(() => (button.textContent = 'copy'), 2000);
+				button.textContent = 'Copied';
+				setTimeout(() => (button.textContent = 'Copy'), 2000);
 			});
 			bar.appendChild(button);
 
-			wrapper.appendChild(bar);
+			wrapper.prepend(bar);
 		}
 
 		// Scroll-spy: highlight the sidebar TOC entry for the section in view

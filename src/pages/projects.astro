@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Arrow from '../components/Arrow.astro';
 
 const projects = (
 	await getCollection('blog', ({ data }) => !data.draft && data.project)
@@ -13,28 +14,23 @@ const projects = (
 >
 	<header class="page-header">
 		<h1>Projects</h1>
-		<p class="meta">{projects.length} builds</p>
+		<p>Things I've built, how they work, and what broke along the way.</p>
 	</header>
-
-	<p class="intro" style="border-bottom: 0; padding-bottom: 0.5rem;">
-		Things I've actually built — each with a full write-up of how it works and
-		what broke along the way.
-	</p>
 
 	<ul class="project-grid">
 		{
-			projects.map((post) => (
+			projects.map((post, index) => (
 				<li>
 					<a class="project-card" href={`/blog/${post.id}/`}>
 						<div class="project-cover">
 							<img
 								src={post.data.project!.cover}
-								alt={post.data.title}
-								loading="lazy"
+								alt=""
+								loading={index === 0 ? "eager" : "lazy"}
 							/>
 						</div>
 						<div class="project-body">
-							<h2 class="project-name">{post.data.title}</h2>
+							<h2>{post.data.title.replace(/^Project: /, '')} <Arrow /></h2>
 							<p class="project-blurb">{post.data.project!.blurb}</p>
 							<ul class="project-stack">
 								{post.data.project!.stack.map((tech) => (
@@ -48,3 +44,64 @@ const projects = (
 		}
 	</ul>
 </BaseLayout>
+
+<style>
+	.project-grid, .project-stack {
+		padding: 0;
+		list-style: none;
+	}
+
+	.project-card {
+		display: grid;
+		grid-template-columns: 34% 1fr;
+		align-items: center;
+		gap: 5%;
+		padding-block: 2.5rem;
+		border-top: 1px solid var(--rule);
+	}
+
+	.project-cover img {
+		width: 100%;
+		aspect-ratio: 1.3;
+		object-fit: cover;
+		object-position: 50% 58%;
+		border-radius: 0.4rem;
+	}
+
+	h2 {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	h2 :global(.arrow) {
+		width: 1em;
+		height: 1em;
+	}
+
+	.project-card:hover h2 {
+		color: var(--accent);
+	}
+
+	.project-blurb {
+		max-width: 58ch;
+		margin-block: 1rem 1.25rem;
+		color: var(--ink-secondary);
+	}
+
+	.project-stack {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem 0.9rem;
+		font: 450 0.8125rem/1.5 var(--font-mono);
+		color: var(--ink-faint);
+	}
+
+	@media (max-width: 46rem) {
+		.project-card {
+			grid-template-columns: 1fr;
+			gap: 1.25rem;
+			padding-block: 1.75rem;
+		}
+	}
+</style>

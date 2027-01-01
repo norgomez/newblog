@@ -1,4 +1,6 @@
 ---
+import '@fontsource-variable/inter';
+import '@fontsource-variable/inter/wght-italic.css';
 import '@fontsource-variable/jetbrains-mono';
 import '../styles/global.css';
 import Header from '../components/Header.astro';
@@ -23,16 +25,20 @@ const pageTitle = title ? `${title} — ${SITE_TITLE}` : SITE_TITLE;
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<title>{pageTitle}</title>
 		<script is:inline>
-			// Set the theme before first paint to avoid a flash of the wrong theme
-			const theme =
-				localStorage.getItem('theme') ??
-				(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+			let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+			try {
+				theme = localStorage.getItem('theme') || theme;
+			} catch {
+				// Use the system preference if storage is blocked.
+			}
 			document.documentElement.dataset.theme = theme;
+			document.documentElement.classList.add('js');
 		</script>
 	</head>
 	<body>
+		<a class="skip-link" href="#main">Skip to content</a>
 		<Header />
-		<main class="container">
+		<main class="container" id="main">
 			<slot />
 		</main>
 		<Footer />

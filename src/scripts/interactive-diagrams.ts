@@ -1,7 +1,6 @@
 // Progressive-enhancement interactive diagrams.
 // Each post figure marked `<figure class="diagram-live" data-diagram="…">`
-// gets its static <img> replaced with a live canvas widget. Without JS the
-// static SVG remains, so nothing is lost.
+// gets its static image or fallback text replaced with a live canvas widget.
 
 type Colors = {
 	ink: string;
@@ -9,8 +8,7 @@ type Colors = {
 	inkFaint: string;
 	rule: string;
 	accent: string;
-	codeBg: string;
-	bg: string;
+	mono: string;
 };
 
 function colors(): Colors {
@@ -22,8 +20,7 @@ function colors(): Colors {
 		inkFaint: v('--ink-faint'),
 		rule: v('--rule'),
 		accent: v('--accent'),
-		codeBg: v('--code-bg'),
-		bg: v('--bg'),
+		mono: v('--font-mono') || 'ui-monospace, monospace',
 	};
 }
 
@@ -36,78 +33,102 @@ function el<K extends keyof HTMLElementTagNameMap>(
 	return node;
 }
 
-// A canvas that tracks its container width and device pixel ratio.
-function makeCanvas(host: HTMLElement, cssH: number) {
+// Mount before measuring. Keep the original figure if canvas is unavailable.
+function diagram(figure: HTMLElement, h: number, description: string) {
+	const host = el('div', 'idiagram');
 	const canvas = el('canvas');
-	host.appendChild(canvas);
-	let w = 0;
-	const h = cssH;
-	const ctx = canvas.getContext('2d')!;
-	function fit() {
-		const cssW = Math.max(260, Math.min(host.clientWidth, 640));
-		const dpr = window.devicePixelRatio || 1;
-		canvas.width = Math.round(cssW * dpr);
-		canvas.height = Math.round(h * dpr);
-		canvas.style.width = cssW + 'px';
-		canvas.style.height = h + 'px';
-		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		w = cssW;
+	const ctx = canvas.getContext('2d');
+	if (!ctx) return;
+	canvas.setAttribute('role', 'img');
+	canvas.setAttribute('aria-label', description);
+	canvas.style.height = h + 'px';
+	const controls = el('div', 'idiagram-controls');
+	const readout = el('p', 'idiagram-readout');
+	readout.setAttribute('role', 'status');
+	host.append(canvas, controls, readout);
+	const fallback = figure.querySelector('img, .idiagram-fallback');
+	if (fallback) fallback.replaceWith(host);
+	else figure.prepend(host);
+
+	const cv = { ctx, w: 0, h };
+	function observe(refresh: () => void) {
+		function fit() {
+			const w = canvas.clientWidth;
+			const dpr = window.devicePixelRatio || 1;
+			const pixels = Math.round(w * dpr);
+			if (!w || (cv.w === w && canvas.width === pixels)) return;
+			cv.w = w;
+			canvas.width = pixels;
+			canvas.height = Math.round(h * dpr);
+			cv.ctx.setTransform(pixels / w, 0, 0, canvas.height / h, 0, 0);
+			refresh();
+		}
+		fit();
+		new ResizeObserver(fit).observe(canvas);
+		window.addEventListener('resize', fit); // Pixel density can change between displays.
+		new MutationObserver(refresh).observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ['data-theme'],
+		});
+		document.fonts.ready.then(refresh);
 	}
-	fit();
-	return { canvas, ctx, get w() { return w; }, h, fit };
+	return { cv, controls, readout, observe };
 }
 
-type Slider = { row: HTMLElement; get: () => number };
-
 function slider(
-	label: (v: number) => string,
+	name: string,
+	format: (v: number) => string,
 	min: number,
 	max: number,
 	step: number,
 	value: number,
 	onInput: (v: number) => void
-): Slider {
-	const row = el('div', 'idiagram-control');
-	const lab = el('label', 'idiagram-label');
-	lab.textContent = label(value);
+) {
+	const row = el('label', 'idiagram-control');
+	const lab = el('span', 'idiagram-label');
 	const input = el('input');
 	input.type = 'range';
+	input.setAttribute('aria-label', name);
 	input.min = String(min);
 	input.max = String(max);
 	input.step = String(step);
 	input.value = String(value);
+	function updateLabel() {
+		const text = format(input.valueAsNumber);
+		lab.textContent = name + ' ' + text;
+		input.setAttribute('aria-valuetext', text);
+	}
+	updateLabel();
 	input.addEventListener('input', () => {
-		const v = parseFloat(input.value);
-		lab.textContent = label(v);
-		onInput(v);
+		updateLabel();
+		onInput(input.valueAsNumber);
 	});
 	row.append(lab, input);
-	return { row, get: () => parseFloat(input.value) };
+	return row;
 }
 
-const renderers: Array<() => void> = [];
-
 // ------------------------------------------------------------------
-// PWM: duty-cycle → square wave + average power
+// PWM: duty-cycle → square wave + average voltage
 // ------------------------------------------------------------------
-function buildPwm(host: HTMLElement) {
-	const cv = makeCanvas(host, 210);
-	const controls = el('div', 'idiagram-controls');
-	const readout = el('p', 'idiagram-readout');
+function buildPwm(figure: HTMLElement) {
+	const plot = diagram(
+		figure,
+		210,
+		'Four cycles of a 5 V pulse train with the average voltage shown dashed.'
+	);
+	if (!plot) return;
+	const { cv, controls, readout, observe } = plot;
 	let duty = 0.6;
 
 	function draw() {
 		const c = colors();
 		const { ctx, w, h } = cv;
 		ctx.clearRect(0, 0, w, h);
-		const padX = 34;
-		const top = 26;
-		const bot = h - 30;
-		const left = padX;
-		const right = w - 12;
+		const left = 40;
+		const right = w - 16;
 		const span = right - left;
-		const hi = top;
-		const lo = bot;
+		const hi = 42;
+		const lo = h - 26;
 		const avgY = lo - duty * (lo - hi);
 		const periods = 4;
 		const pw = span / periods;
@@ -156,23 +177,24 @@ function buildPwm(host: HTMLElement) {
 		ctx.setLineDash([]);
 
 		// labels
-		ctx.fillStyle = c.inkFaint;
-		ctx.font = '11px ui-monospace, Menlo, monospace';
+		ctx.fillStyle = c.inkSecondary;
+		ctx.font = '12px ' + c.mono;
 		ctx.textAlign = 'right';
-		ctx.fillText('5V', left - 8, hi + 4);
-		ctx.fillText('0V', left - 8, lo + 4);
+		ctx.fillText('5 V', left - 8, hi + 4);
+		ctx.fillText('0 V', left - 8, lo + 4);
+		// Keep the label outside the waveform, even at 0% and 100%.
 		ctx.fillStyle = c.accent;
-		ctx.textAlign = 'right';
-		ctx.fillText('avg', right - 4, avgY - 6);
+		ctx.fillText('Average ' + (5 * duty).toFixed(2) + ' V', right, 22);
 	}
 
 	function refresh() {
 		draw();
-		readout.textContent = `On ${Math.round(duty * 100)}% of the time → the motor feels ${Math.round(duty * 100)}% of full power.`;
+		readout.textContent = `On for ${Math.round(duty * 100)}% of each cycle · ${(5 * duty).toFixed(2)} V average`;
 	}
 
 	const s = slider(
-		(v) => `Duty cycle: ${Math.round(v)}%`,
+		'Duty cycle',
+		(v) => `${v}%`,
 		0,
 		100,
 		1,
@@ -182,22 +204,21 @@ function buildPwm(host: HTMLElement) {
 			refresh();
 		}
 	);
-	controls.append(s.row);
-	host.append(controls, readout);
-	renderers.push(() => {
-		cv.fit();
-		refresh();
-	});
-	refresh();
+	controls.append(s);
+	observe(refresh);
 }
 
 // ------------------------------------------------------------------
 // Gear coverage: scrub road speed → the gearbox picks a gear
 // ------------------------------------------------------------------
-function buildGear(host: HTMLElement) {
-	const cv = makeCanvas(host, 280);
-	const controls = el('div', 'idiagram-controls');
-	const readout = el('p', 'idiagram-readout');
+function buildGear(figure: HTMLElement) {
+	const plot = diagram(
+		figure,
+		280,
+		'Engine rpm against road speed for five gears. The selected gear has a highlighted line and dot.'
+	);
+	if (!plot) return;
+	const { cv, controls, readout, observe } = plot;
 	const ks = [325, 171, 108, 76, 54]; // rpm per km/h, gears 1..5
 	const idle = 800;
 	const redline = 6500;
@@ -218,10 +239,11 @@ function buildGear(host: HTMLElement) {
 		const c = colors();
 		const { ctx, w, h } = cv;
 		ctx.clearRect(0, 0, w, h);
-		const left = 44;
-		const right = w - 14;
-		const top = 18;
-		const bot = h - 30;
+		ctx.font = '12px ' + c.mono;
+		const left = Math.ceil(ctx.measureText('redline').width) + 18;
+		const right = w - 26;
+		const top = 38;
+		const bot = h - 36;
 		const X = (sp: number) => left + (sp / maxSpeed) * (right - left);
 		const Y = (rpm: number) => bot - (rpm / redline) * (bot - top);
 		const active = pickGear(speed);
@@ -245,11 +267,10 @@ function buildGear(host: HTMLElement) {
 			ctx.stroke();
 		}
 		ctx.setLineDash([]);
-		ctx.fillStyle = c.inkFaint;
-		ctx.font = '10px ui-monospace, Menlo, monospace';
+		ctx.fillStyle = c.inkSecondary;
 		ctx.textAlign = 'right';
-		ctx.fillText('redline', left - 6, Y(redline) + 3);
-		ctx.fillText('idle', left - 6, Y(idle) + 3);
+		ctx.fillText('redline', left - 8, Y(redline) + 4);
+		ctx.fillText('idle', left - 8, Y(idle) + 4);
 
 		// gear lines
 		for (let i = 0; i < ks.length; i++) {
@@ -264,10 +285,9 @@ function buildGear(host: HTMLElement) {
 			ctx.stroke();
 			ctx.globalAlpha = 1;
 			// gear number at line end
-			ctx.fillStyle = i === active ? c.accent : c.inkFaint;
-			ctx.font = '11px ui-monospace, Menlo, monospace';
-			ctx.textAlign = 'left';
-			ctx.fillText(String(i + 1), X(xEnd) + 3, Y(ks[i] * xEnd) + 4);
+			ctx.fillStyle = i === active ? c.accent : c.inkSecondary;
+			ctx.textAlign = 'center';
+			ctx.fillText(String(i + 1), X(xEnd), Y(ks[i] * xEnd) - 12);
 		}
 
 		// current speed marker
@@ -286,13 +306,18 @@ function buildGear(host: HTMLElement) {
 		ctx.fill();
 
 		// axis labels
-		ctx.fillStyle = c.inkFaint;
-		ctx.font = '10px ui-monospace, Menlo, monospace';
+		ctx.fillStyle = c.inkSecondary;
 		ctx.textAlign = 'center';
-		ctx.fillText('road speed →', (left + right) / 2, h - 8);
+		const interval = w < 360 ? 60 : 30;
+		for (let kmh = 0; kmh <= maxSpeed; kmh += interval) {
+			ctx.fillText(String(kmh), X(kmh), h - 14);
+		}
+		ctx.textAlign = 'right';
+		ctx.fillText('km/h', left - 8, h - 14);
 		ctx.save();
-		ctx.translate(12, (top + bot) / 2);
+		ctx.translate(24, (top + Y(idle)) / 2);
 		ctx.rotate(-Math.PI / 2);
+		ctx.textAlign = 'center';
 		ctx.fillText('engine rpm', 0, 0);
 		ctx.restore();
 	}
@@ -301,11 +326,12 @@ function buildGear(host: HTMLElement) {
 		draw();
 		const g = pickGear(speed);
 		const rpm = Math.round(ks[g] * speed);
-		readout.textContent = `At ${Math.round(speed)} km/h the gearbox holds gear ${g + 1}, keeping the engine near ${rpm.toLocaleString()} rpm.`;
+		readout.textContent = `Gear ${g + 1} · ${rpm.toLocaleString()} rpm at ${speed} km/h`;
 	}
 
 	const s = slider(
-		(v) => `Road speed: ${Math.round(v)} km/h`,
+		'Road speed',
+		(v) => `${v} km/h`,
 		0,
 		maxSpeed,
 		1,
@@ -315,22 +341,21 @@ function buildGear(host: HTMLElement) {
 			refresh();
 		}
 	);
-	controls.append(s.row);
-	host.append(controls, readout);
-	renderers.push(() => {
-		cv.fit();
-		refresh();
-	});
-	refresh();
+	controls.append(s);
+	observe(refresh);
 }
 
 // ------------------------------------------------------------------
 // PID: tune Kp/Ki/Kd and watch a plant chase a step setpoint
 // ------------------------------------------------------------------
-function buildPid(host: HTMLElement) {
-	const cv = makeCanvas(host, 250);
-	const controls = el('div', 'idiagram-controls');
-	const readout = el('p', 'idiagram-readout');
+function buildPid(figure: HTMLElement) {
+	const plot = diagram(
+		figure,
+		250,
+		'Ten seconds of controller response under load. The dashed line marks the target of 1.'
+	);
+	if (!plot) return;
+	const { cv, controls, readout, observe } = plot;
 	let kp = 3,
 		ki = 0.6,
 		kd = 1.2;
@@ -348,7 +373,7 @@ function buildPid(host: HTMLElement) {
 			v = 0,
 			integ = 0,
 			lastErr = sp;
-		const ys: number[] = [];
+		const ys = [x];
 		for (let i = 0; i < steps; i++) {
 			const err = sp - x;
 			integ += err * dt;
@@ -369,29 +394,49 @@ function buildPid(host: HTMLElement) {
 		const c = colors();
 		const { ctx, w, h } = cv;
 		ctx.clearRect(0, 0, w, h);
-		const left = 30;
-		const right = w - 12;
-		const top = 16;
-		const bot = h - 26;
-		const yMin = -0.15,
-			yMax = 1.7;
+		ctx.font = '12px ' + c.mono;
+		// Keep the scale stable for everyday tuning, but show runaway responses in full.
+		const yMin = Math.min(-0.2, Math.floor(Math.min(...ys) * 10) / 10);
+		const yMax = Math.max(1.7, Math.ceil(Math.max(...ys) * 10) / 10);
+		const labelWidth = Math.max(
+			ctx.measureText(String(yMin)).width,
+			ctx.measureText(String(yMax)).width
+		);
+		const left = Math.ceil(labelWidth) + 16;
+		const right = w - 26;
+		const top = 46;
+		const bot = h - 38;
 		const X = (i: number) => left + (i / (ys.length - 1)) * (right - left);
 		const Y = (val: number) =>
 			bot - ((val - yMin) / (yMax - yMin)) * (bot - top);
 
+		// Legend above the plot keeps a fast-rising response clear of the text.
+		ctx.fillStyle = c.inkSecondary;
+		ctx.textAlign = 'left';
+		ctx.fillText(w < 240 ? 'Target' : 'Setpoint 1', 42, 23);
+		ctx.textAlign = 'right';
+		ctx.fillText('Response', w - 16, 23);
+		ctx.strokeStyle = c.accent;
+		ctx.lineWidth = 2;
+		ctx.beginPath();
+		ctx.moveTo(w - 104, 19);
+		ctx.lineTo(w - 82, 19);
+		ctx.stroke();
+
 		// setpoint
-		ctx.strokeStyle = c.inkFaint;
+		ctx.strokeStyle = c.inkSecondary;
 		ctx.lineWidth = 1.2;
 		ctx.setLineDash([5, 4]);
 		ctx.beginPath();
+		ctx.moveTo(12, 19);
+		ctx.lineTo(34, 19);
 		ctx.moveTo(left, Y(1));
 		ctx.lineTo(right, Y(1));
 		ctx.stroke();
 		ctx.setLineDash([]);
-		ctx.fillStyle = c.inkFaint;
-		ctx.font = '10px ui-monospace, Menlo, monospace';
-		ctx.textAlign = 'left';
-		ctx.fillText('setpoint', left + 4, Y(1) - 5);
+		ctx.fillText(String(yMax), left - 6, top + 4);
+		ctx.fillText(String(yMin), left - 6, bot + 4);
+		if (Y(1) - top > 16 && bot - Y(1) > 16) ctx.fillText('1', left - 6, Y(1) + 4);
 
 		// zero baseline
 		ctx.strokeStyle = c.rule;
@@ -400,21 +445,24 @@ function buildPid(host: HTMLElement) {
 		ctx.moveTo(left, Y(0));
 		ctx.lineTo(right, Y(0));
 		ctx.stroke();
+		if (bot - Y(0) > 16 && Y(0) - Y(1) > 16) ctx.fillText('0', left - 6, Y(0) + 4);
 
 		// response
 		ctx.strokeStyle = c.accent;
 		ctx.lineWidth = 2;
 		ctx.beginPath();
 		ys.forEach((val, i) => {
-			const yy = Y(Math.max(yMin, Math.min(yMax, val)));
+			const yy = Y(val);
 			if (i === 0) ctx.moveTo(X(i), yy);
 			else ctx.lineTo(X(i), yy);
 		});
 		ctx.stroke();
 
-		ctx.fillStyle = c.inkFaint;
 		ctx.textAlign = 'center';
-		ctx.fillText('time →', (left + right) / 2, h - 8);
+		const interval = w < 360 ? 5 : 2;
+		for (let t = 0; t <= 10; t += interval) {
+			ctx.fillText(`${t} s`, X((t / 10) * (ys.length - 1)), h - 12);
+		}
 	}
 
 	function refresh() {
@@ -422,39 +470,33 @@ function buildPid(host: HTMLElement) {
 		draw(ys);
 		const final = ys[ys.length - 1];
 		const peak = Math.max(...ys);
-		const overshoot = Math.max(0, ((peak - 1) / 1) * 100);
-		const ssErr = Math.abs(1 - final) * 100;
-		readout.textContent = `Overshoot ${overshoot.toFixed(0)}% · steady-state error ${ssErr.toFixed(1)}%. ${
-			ki < 0.05
-				? 'With no I term, a gap to the setpoint remains.'
-				: overshoot > 25
-					? 'High overshoot — add D to damp it.'
-					: 'Nicely tracked.'
-		}`;
+		const overshoot = Math.max(0, (peak - 1) * 100);
+		const error = Math.abs(1 - final) * 100;
+		const hint = ki === 0
+			? 'Try increasing Ki to reduce persistent error.'
+			: overshoot > 25 && kd < 5
+				? 'Try increasing Kd to damp the response.'
+				: '';
+		readout.textContent = `Overshoot ${overshoot.toFixed(0)}% · Error after 10 s ${error.toFixed(1)}%. ${hint}`.trim();
 	}
 
-	const sp = slider((v) => `Kp  ${v.toFixed(1)}`, 0, 10, 0.1, kp, (v) => {
+	const sp = slider('Kp', (v) => v.toFixed(1), 0, 10, 0.1, kp, (v) => {
 		kp = v;
 		refresh();
 	});
-	const si = slider((v) => `Ki  ${v.toFixed(2)}`, 0, 3, 0.05, ki, (v) => {
+	const si = slider('Ki', (v) => v.toFixed(2), 0, 3, 0.05, ki, (v) => {
 		ki = v;
 		refresh();
 	});
-	const sd = slider((v) => `Kd  ${v.toFixed(1)}`, 0, 5, 0.1, kd, (v) => {
+	const sd = slider('Kd', (v) => v.toFixed(1), 0, 5, 0.1, kd, (v) => {
 		kd = v;
 		refresh();
 	});
-	controls.append(sp.row, si.row, sd.row);
-	host.append(controls, readout);
-	renderers.push(() => {
-		cv.fit();
-		refresh();
-	});
-	refresh();
+	controls.append(sp, si, sd);
+	observe(refresh);
 }
 
-const builders: Record<string, (host: HTMLElement) => void> = {
+const builders: Record<string, (figure: HTMLElement) => void> = {
 	pwm: buildPwm,
 	gear: buildGear,
 	pid: buildPid,
@@ -467,27 +509,8 @@ function hydrate() {
 		const kind = fig.dataset.diagram ?? '';
 		const build = builders[kind];
 		if (!build) continue;
-		const host = el('div', 'idiagram');
-		build(host);
-		const img = fig.querySelector('img');
-		const fallback = fig.querySelector('.idiagram-fallback');
-		if (img) img.replaceWith(host);
-		else if (fallback) fallback.replaceWith(host);
-		else fig.prepend(host);
+		build(fig);
 	}
-
-	if (renderers.length === 0) return;
-
-	// redraw on resize (debounced) and on theme change
-	let t: number | undefined;
-	window.addEventListener('resize', () => {
-		if (t) clearTimeout(t);
-		t = window.setTimeout(() => renderers.forEach((r) => r()), 120);
-	});
-	new MutationObserver(() => renderers.forEach((r) => r())).observe(
-		document.documentElement,
-		{ attributes: true, attributeFilter: ['data-theme'] }
-	);
 }
 
 if (document.readyState === 'loading') {

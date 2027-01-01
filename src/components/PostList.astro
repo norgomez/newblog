@@ -1,40 +1,209 @@
 ---
 import type { CollectionEntry } from 'astro:content';
+import Arrow from './Arrow.astro';
 
 interface Props {
 	posts: CollectionEntry<'blog'>[];
 }
 
 const { posts } = Astro.props;
-
-const formatDate = (date: Date) =>
-	new Intl.DateTimeFormat('en-GB', {
-		day: '2-digit',
-		month: 'short',
-		year: 'numeric',
-		timeZone: 'UTC', // frontmatter dates parse as UTC midnight
-	}).format(date);
+const date = new Intl.DateTimeFormat('en-GB', {
+	day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
 ---
 
-<ul class="post-list">
-	{
-		posts.map((post) => (
-			<li>
+<section class="archive" aria-labelledby="writing">
+	<div class="archive-header">
+		<h2 id="writing">All writing <span aria-live="polite">{posts.length}</span></h2>
+		<label class="search">
+			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+				<circle cx="10.5" cy="10.5" r="7.5" />
+				<path d="m16 16 5 5" />
+			</svg>
+			<input type="search" aria-label="Search notes" placeholder="Search notes" autocomplete="off" />
+		</label>
+	</div>
+	<ul class="post-list">
+		{posts.map((post) => (
+			<li data-series={post.data.series?.name}>
 				<a href={`/blog/${post.id}/`}>
-					<span class="meta">{formatDate(post.data.pubDate)}</span>
-					<span>
-						<span class="post-title">{post.data.title}</span>
-						<span class="post-description">{post.data.description}</span>
-					</span>
+					<time datetime={post.data.pubDate.toISOString().slice(0, 10)}>{date.format(post.data.pubDate)}</time>
+					<div>
+						<h3>{post.data.title}</h3>
+						<p>{post.data.description}</p>
+					</div>
+					<Arrow />
 				</a>
 			</li>
-		))
+		))}
+	</ul>
+	<p class="empty" hidden>No matching notes. <button type="button">Clear search</button></p>
+</section>
+
+<script>
+	const archive = document.querySelector<HTMLElement>('.archive')!;
+	const search = archive.querySelector<HTMLElement>('.search')!;
+	const input = search.querySelector('input')!;
+	const count = archive.querySelector('h2 span')!;
+	const empty = archive.querySelector<HTMLElement>('.empty')!;
+	const notes = Array.from(archive.querySelectorAll('li'), (item) => ({
+		item,
+		text: [item.dataset.series, item.textContent].join(' ').toLowerCase(),
+	}));
+
+	function filterNotes() {
+		const words = input.value.toLowerCase().trim().split(/\s+/);
+		let matches = 0;
+		for (const { item, text } of notes) {
+			item.hidden = !words.every((word) => text.includes(word));
+			if (!item.hidden) matches++;
+		}
+		count.textContent = String(matches);
+		empty.hidden = matches > 0;
 	}
-</ul>
+
+	input.addEventListener('input', filterNotes);
+	window.addEventListener('pageshow', filterNotes);
+	empty.querySelector('button')!.addEventListener('click', () => {
+		input.value = '';
+		filterNotes();
+		input.focus();
+	});
+</script>
 
 <style>
-	.post-title,
-	.post-description {
-		display: block;
+	.archive {
+		margin-top: 2rem;
+	}
+
+	.archive-header, :global(.js) .search {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	.archive-header {
+		flex-wrap: wrap;
+		justify-content: space-between;
+		padding-bottom: 0.9rem;
+		border-bottom: 1px solid var(--rule);
+	}
+
+	h2 span {
+		color: var(--ink-faint);
+		font-size: 0.66em;
+		font-weight: 430;
+		margin-left: 0.4rem;
+		letter-spacing: -0.025em;
+		vertical-align: 0.08em;
+	}
+
+	h2 {
+		scroll-margin-top: 1.75rem;
+	}
+
+	.search {
+		display: none;
+		width: min(100%, 21rem);
+		border: 1px solid var(--rule);
+		border-radius: 0.32rem;
+		padding-inline: 0.85rem;
+		cursor: text;
+	}
+
+	.search:focus-within {
+		border-color: var(--accent);
+		outline: 1px solid var(--accent);
+	}
+
+	input {
+		flex: 1;
+		width: 0;
+		min-height: 2.625rem;
+		outline: none;
+	}
+
+	input::placeholder {
+		color: var(--ink-faint);
+	}
+
+	.post-list {
+		list-style: none;
+		padding: 0;
+	}
+
+	li:not([hidden]) ~ li {
+		border-top: 1px solid var(--rule);
+	}
+
+	.post-list a {
+		display: grid;
+		grid-template-columns: 16% 1fr auto;
+		gap: 2.5%;
+		align-items: start;
+		padding-block: 1.1rem;
+	}
+
+	time {
+		padding-top: 0.2rem;
+		color: var(--ink-secondary);
+	}
+
+	.post-list :global(.arrow) {
+		margin-top: 0.125rem;
+	}
+
+	.post-list a:hover h3, .empty button {
+		color: var(--accent);
+	}
+
+	h3 {
+		font-size: clamp(1.125rem, 1.45vw, 1.25rem);
+		line-height: 1.35;
+	}
+
+	.post-list p {
+		font-size: 0.9375rem;
+		line-height: 1.55;
+		text-wrap: pretty;
+		color: var(--ink-secondary);
+		margin-top: 0.3rem;
+	}
+
+	.empty {
+		margin-top: 1rem;
+	}
+
+	.empty button {
+		min-height: 2.75rem;
+		text-decoration: underline;
+		text-underline-offset: 0.25em;
+	}
+
+	@media (max-width: 46rem) {
+		.post-list a {
+			grid-template-columns: 1fr auto;
+			gap: 0.4rem 0.75rem;
+		}
+
+		.post-list div {
+			grid-row: 2;
+			grid-column: 1 / -1;
+		}
+
+		time {
+			font-size: 0.75rem;
+			padding: 0;
+		}
+
+		.post-list :global(.arrow) {
+			margin: 0;
+		}
+	}
+
+	@media (max-width: 36rem) {
+		.search {
+			width: 100%;
+		}
 	}
 </style>

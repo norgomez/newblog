@@ -1,14 +1,54 @@
 ---
 import ThemeToggle from './ThemeToggle.astro';
 import { SITE_TITLE } from '../consts';
+
+const { pathname } = Astro.url;
+const links = [
+	{ href: '/', name: 'Writing' },
+	{ href: '/projects/', name: 'Projects' },
+	{ href: '/about/', name: 'About' },
+];
 ---
 
-<header class="site-header container">
-	<a class="site-title" href="/">{SITE_TITLE}</a>
-	<nav class="site-nav" aria-label="Main navigation">
-		<a href="/" aria-current={Astro.url.pathname === "/" || Astro.url.pathname.startsWith("/blog/") ? "page" : undefined}>Writing</a>
-		<a href="/projects/" aria-current={Astro.url.pathname.startsWith("/projects") ? "page" : undefined}>Projects</a>
-		<a href="/about/" aria-current={Astro.url.pathname.startsWith("/about") ? "page" : undefined}>About</a>
-		<ThemeToggle />
+<header class="container site-header" id="top">
+	<a class="site-title" href="/">
+		<img src="/favicon.svg" alt="" width="36" height="36" />
+		{SITE_TITLE}
+	</a>
+	<button class="menu" type="button" aria-label="Navigation menu" aria-controls="site-nav" aria-expanded="false">
+		<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+			<path d="M3 8h18M3 16h18" />
+			<path d="m5 5 14 14M5 19 19 5" />
+		</svg>
+	</button>
+	<nav aria-label="Main navigation" id="site-nav">
+		{links.map(({ name, href }) => (
+			<a
+				href={href}
+				aria-current={pathname === href || pathname + '/' === href ? 'page' :
+					href === '/' && pathname.startsWith('/blog/') ? 'location' : undefined}
+			>{name}</a>
+		))}
 	</nav>
+	<ThemeToggle />
 </header>
+
+<script>
+	const header = document.querySelector('.site-header')!;
+	const menu = header.querySelector<HTMLButtonElement>('.menu')!;
+	const isOpen = () => menu.getAttribute('aria-expanded') === 'true';
+	const close = () => menu.setAttribute('aria-expanded', 'false');
+
+	menu.addEventListener('click', () => menu.setAttribute('aria-expanded', String(!isOpen())));
+	document.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape' && isOpen()) {
+			close();
+			menu.focus();
+		}
+	});
+	for (const name of ['click', 'focusin']) {
+		document.addEventListener(name, (event) => {
+			if (!header.contains(event.target as Node)) close();
+		});
+	}
+</script>

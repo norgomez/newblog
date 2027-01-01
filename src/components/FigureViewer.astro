@@ -1,0 +1,121 @@
+<template id="figure-trigger">
+	<button type="button" class="figure-trigger" aria-label="Enlarge image" aria-haspopup="dialog">
+		<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+			<circle cx="10" cy="10" r="7" />
+			<path d="m15 15 6 6M10 7v6m-3-3h6" />
+		</svg>
+	</button>
+</template>
+
+<dialog id="figure-viewer" aria-label="Enlarged image">
+	<form method="dialog">
+		<button aria-label="Close image" autofocus>
+			<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">
+				<path d="m5 5 14 14M5 19 19 5" />
+			</svg>
+		</button>
+	</form>
+	<div tabindex="0" role="region" aria-label="Image detail"></div>
+</dialog>
+
+<script>
+	const viewer = document.querySelector<HTMLDialogElement>('#figure-viewer')!;
+	const detail = viewer.querySelector('div')!;
+	const template = document.querySelector<HTMLTemplateElement>('#figure-trigger')!;
+
+	for (const image of document.querySelectorAll<HTMLImageElement>('.prose figure:not(.diagram-live) > img')) {
+		const trigger = template.content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
+		image.replaceWith(trigger);
+		trigger.prepend(image);
+		trigger.setAttribute('aria-label', 'Enlarge image: ' + image.alt);
+		trigger.addEventListener('click', () => {
+			const enlarged = image.cloneNode() as HTMLImageElement;
+			enlarged.loading = 'eager';
+			detail.replaceChildren(enlarged);
+			viewer.showModal();
+			detail.scrollTo((detail.scrollWidth - detail.clientWidth) / 2, 0);
+		});
+	}
+
+	viewer.addEventListener('click', (event) => {
+		if (event.target === viewer) viewer.close();
+	});
+</script>
+
+<style>
+	.figure-trigger {
+		display: block;
+		position: relative;
+		width: 100%;
+		cursor: zoom-in;
+	}
+
+	.figure-trigger svg {
+		position: absolute;
+		top: 0.5rem;
+		right: 0.5rem;
+		padding: 0.4rem;
+		box-sizing: content-box;
+		color: var(--ink-secondary);
+		background: var(--bg);
+		border: 1px solid var(--rule);
+		border-radius: 50%;
+	}
+
+	.figure-trigger:hover svg, dialog button:hover {
+		color: var(--accent);
+	}
+
+	dialog {
+		color: var(--ink);
+		background: var(--bg);
+		border: none;
+		border-radius: 0.5rem;
+		width: min(96vw, 75rem);
+		padding: 0;
+	}
+
+	dialog::backdrop {
+		background: rgb(0 0 0 / 70%);
+	}
+
+	form {
+		display: flex;
+		justify-content: flex-end;
+	}
+
+	form button {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+	}
+
+	dialog :focus-visible {
+		outline-offset: -3px;
+	}
+
+	dialog div {
+		max-height: 80dvh;
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+
+	dialog div :global(img) {
+		width: max(100%, 40rem);
+		max-width: none;
+	}
+
+	dialog div :global(img[src^='/diagrams/']) {
+		min-width: 42rem;
+		filter: brightness(0.72);
+	}
+
+	:global([data-theme='dark']) dialog div :global(img[src^='/diagrams/']) {
+		filter: brightness(1.45);
+	}
+
+	:global(body:has(#figure-viewer[open])) {
+		overflow: hidden;
+	}
+</style>

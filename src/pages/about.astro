@@ -1,23 +1,76 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Arrow from '../components/Arrow.astro';
 ---
 
 <BaseLayout title="About">
-	<div class="prose" style="padding-top: 1.5rem;">
-		<h2 style="margin-top: 0;">About</h2>
-		<p>
-			Hi — I'm an engineer who likes to write about the things I build and the
-			things I learn along the way. This blog is where those notes live.
-		</p>
-		<p>
-			Expect posts about software design, tooling, debugging war stories, and
-			the occasional deep dive into how something works under the hood.
-		</p>
-		<p>
-			<em>
-				This page is a placeholder — edit
-				<code>src/pages/about.astro</code> to make it yours.
-			</em>
-		</p>
+	<div class="about">
+		<div>
+			<header class="page-header">
+				<h1>About</h1>
+				<p>I'm an engineer who likes to write about the things I build and what I learn along the way.</p>
+			</header>
+			<p>
+				I built a <a href="/blog/pick-and-place-gantry/">pick-and-place machine</a> from
+				a salvaged 3D printer. It could move a part to within half a millimeter of the
+				same spot, but the first housing I printed for its sensor got in the way of the echo.
+				A wider opening fixed it.
+			</p>
+			<p>
+				That's the kind of detail I keep in these notes. You'll find the theory behind
+				the machines, the code that runs them, and the things that only showed up
+				once I put the parts together.
+			</p>
+			<a class="back-link" href="/projects/">Explore the projects <Arrow direction="right" /></a>
+		</div>
+		<figure>
+			<img src="/images/gantry/control-panel.jpg" width="900" height="1200" alt="Wired control panel with stepper drivers and labeled rows of terminals" />
+			<figcaption class="meta">The gantry’s control panel</figcaption>
+		</figure>
 	</div>
 </BaseLayout>
+
+<style>
+	.about {
+		display: grid;
+		grid-template-columns: 1.4fr 1fr;
+		gap: 8%;
+		align-items: start;
+		padding-top: clamp(2.5rem, 6vw, 5rem);
+	}
+
+	.page-header {
+		padding: 0;
+	}
+
+	.about > div > p {
+		font-size: 1.0625rem;
+		line-height: 1.75;
+		margin-block: 1.25rem;
+	}
+
+	p a {
+		text-decoration: underline;
+		text-decoration-color: var(--accent);
+		text-underline-offset: 0.2em;
+	}
+
+	p a:hover {
+		color: var(--accent);
+	}
+
+	img {
+		border-radius: 0.4rem;
+	}
+
+	figcaption {
+		margin-top: 0.75rem;
+	}
+
+	@media (max-width: 46rem) {
+		.about {
+			grid-template-columns: 1fr;
+			gap: 2rem;
+		}
+	}
+</style>
