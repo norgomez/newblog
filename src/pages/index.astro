@@ -12,6 +12,8 @@ const featured = posts.find((post) => post.id === 'pick-and-place-gantry');
 const series = [
 	{ name: 'Maker Basics', image: 'board', blurb: 'From circuits and sensors to a working machine.' },
 	{ name: 'Under the Hood', image: 'gears', blurb: 'How cars work, from feedback loops to electric motors.' },
+	{ name: 'Inside the Machine', image: '', blurb: 'From a single transistor to the hardware behind AI.' },
+	{ name: 'Over the Air', image: '', blurb: 'From a radio wave to a signal you can receive.' },
 ].map((item) => {
 	const parts = posts
 		.filter((post) => post.data.series?.name === item.name)
@@ -40,7 +42,7 @@ const series = [
 			<div class="series-links">
 				{series.map(({ name, blurb, image, count, first }) => first && (
 					<a href={`/blog/${first.id}/`}>
-						<img class="drawing" src={`/images/illustrations/${image}.webp`} alt="" width="640" height="539" />
+						{image && <img class="drawing" src={`/images/illustrations/${image}.webp`} alt="" width="640" height="539" />}
 						<div>
 							<h3>{name}</h3>
 							<p>{blurb}</p>
@@ -151,6 +153,11 @@ const series = [
 		padding: 0.85rem 1.25rem;
 		border: 1px solid var(--rule);
 		border-radius: 0.425rem;
+	}
+
+	.series-links a:has(> div:only-child) {
+		grid-template-columns: 1fr;
+		padding: 1.25rem;
 	}
 
 	.series-links a:hover {
